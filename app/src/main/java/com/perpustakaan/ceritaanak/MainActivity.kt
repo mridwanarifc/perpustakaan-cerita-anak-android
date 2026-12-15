@@ -43,15 +43,25 @@ class MainActivity : AppCompatActivity() {
             context = this,
             onDone = { utteranceId ->
                 runOnUiThread {
-                    val quoted = JSONObject.quote(utteranceId)
-                    webView.evaluateJavascript("window.__onNativeTtsDone && window.__onNativeTtsDone($quoted)", null)
+                    if (!isFinishing && !isDestroyed) {
+                        try {
+                            val quoted = JSONObject.quote(utteranceId)
+                            webView.evaluateJavascript("window.__onNativeTtsDone && window.__onNativeTtsDone($quoted)", null)
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }
             },
             onError = { utteranceId, err ->
                 runOnUiThread {
-                    val uq = JSONObject.quote(utteranceId)
-                    val eq = JSONObject.quote(err)
-                    webView.evaluateJavascript("window.__onNativeTtsError && window.__onNativeTtsError($uq, $eq)", null)
+                    if (!isFinishing && !isDestroyed) {
+                        try {
+                            val uq = JSONObject.quote(utteranceId)
+                            val eq = JSONObject.quote(err)
+                            webView.evaluateJavascript("window.__onNativeTtsError && window.__onNativeTtsError($uq, $eq)", null)
+                        } catch (_: Throwable) {
+                        }
+                    }
                 }
             }
         )
