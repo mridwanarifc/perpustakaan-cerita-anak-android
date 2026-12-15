@@ -461,7 +461,7 @@ class OfflineStorageManager(private val context: Context) {
         if (!src.exists() || src.length() < 100) {
             return false to "Buka buku terlebih dahulu agar tersimpan offline sebelum menyalin ke folder Unduhan."
         }
-        val cleanName = bookName.replace(Regex("[\\/:*?"<>|]"), "_").trim().ifEmpty { bookId } + ".pdf"
+        val cleanName = bookName.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifEmpty { bookId } + ".pdf"
 
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
