@@ -1,23 +1,35 @@
 package com.perpustakaan.ceritaanak
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.Toast
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class AndroidBridge(
     private val activity: MainActivity,
     private val webView: WebView,
     private val storage: OfflineStorageManager,
-    private val ttsManager: TtsManager,
-    private val ocrManager: OcrManager
+    private val ttsManager: TtsManager
 ) {
     private val prefs = activity.getSharedPreferences("pca_prefs", Context.MODE_PRIVATE)
     private val ioExecutor = Executors.newCachedThreadPool()
+
+    @Volatile
+    private var ocrRecognizer: TextRecognizer? = null
 
     companion object {
         private const val KEY_SERVER_URL = "apps_script_url"
@@ -26,6 +38,26 @@ class AndroidBridge(
     private fun runJs(script: String) {
         activity.runOnUiThread {
             webView.evaluateJavascript(script, null)
+        }
+    }
+
+    private fun getOrCreateOcrRecognizer(): TextRecognizer {
+        ocrRecognizer?.let { return it }
+        synchronized(this) {
+            ocrRecognizer?.let { return it }
+            val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            ocrRecognizer = client
+            return client
+        }
+    }
+
+    fun closeOcr() {
+        try {
+            synchronized(this) {
+                ocrRecognizer?.close()
+                ocrRecognizer = null
+            }
+        } catch (_: Throwable) {
         }
     }
 
@@ -244,14 +276,50 @@ class AndroidBridge(
     @JavascriptInterface
     fun recognizePageImage(reqId: String, dataUrl: String) {
         ioExecutor.execute {
-            val text = try {
-                ocrManager.recognizeFromDataUrl(dataUrl)
+            var bitmap: Bitmap? = null
+            val recognizedText = try {
+                val base64Part = if (dataUrl.contains(",")) dataUrl.substringAfter(",") else dataUrl
+                val bytes = if (base64Part.isNotBlank()) Base64.decode(base64Part, Base64.DEFAULT) else ByteArray(0)
+                bitmap = if (bytes.isNotEmpty()) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
+                if (bitmap != null) {
+                    val image = InputImage.fromBitmap(bitmap, 0)
+                    val latch = CountDownLatch(1)
+                    val resultRef = AtomicReference("")
+                    getOrCreateOcrRecognizer().process(image)
+                        .addOnSuccessListener { visionText ->
+                            try {
+                                val sortedBlocks = visionText.textBlocks.sortedWith(
+                                    compareBy({ (it.boundingBox?.top ?: 0) / 40 }, { it.boundingBox?.left ?: 0 })
+                                )
+                                val joined = sortedBlocks.joinToString("\n") { block ->
+                                    block.lines.joinToString(" ") { line -> line.text.trim() }.trim()
+                                }.trim()
+                                resultRef.set(joined.ifEmpty { visionText.text.trim() })
+                            } catch (_: Throwable) {
+                            } finally {
+                                latch.countDown()
+                            }
+                        }
+                        .addOnFailureListener {
+                            latch.countDown()
+                        }
+                    latch.await(20, TimeUnit.SECONDS)
+                    resultRef.get()
+                } else {
+                    ""
+                }
             } catch (_: Throwable) {
                 ""
+            } finally {
+                try {
+                    bitmap?.recycle()
+                } catch (_: Throwable) {
+                }
             }
+
             val payload = JSONObject().apply {
                 put("reqId", reqId)
-                put("text", text)
+                put("text", recognizedText)
             }.toString()
             runJs("window.__onNativeOcrResult && window.__onNativeOcrResult($payload)")
         }

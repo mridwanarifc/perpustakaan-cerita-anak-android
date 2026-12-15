@@ -34,7 +34,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var storage: OfflineStorageManager
     private lateinit var ttsManager: TtsManager
-    private lateinit var ocrManager: OcrManager
     private lateinit var bridge: AndroidBridge
     private var lastBackPressMs = 0L
 
@@ -74,8 +73,7 @@ class MainActivity : AppCompatActivity() {
             }
         )
 
-        ocrManager = OcrManager()
-        bridge = AndroidBridge(this, webView, storage, ttsManager, ocrManager)
+        bridge = AndroidBridge(this, webView, storage, ttsManager)
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -217,7 +215,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         ttsManager.shutdown()
-        ocrManager.close()
+        bridge.closeOcr()
         webView.destroy()
         super.onDestroy()
     }
