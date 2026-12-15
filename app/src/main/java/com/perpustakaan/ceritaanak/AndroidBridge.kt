@@ -210,20 +210,34 @@ class AndroidBridge(
     }
 
     // ===== NATIVE TEXT-TO-SPEECH (AUDIOBOOK) =====
+// ===== NATIVE TEXT-TO-SPEECH (AUDIOBOOK) =====
     @JavascriptInterface
-    fun ttsIsReady(): Boolean = ttsManager.isReady()
+    fun ttsIsReady(): Boolean = try {
+        ttsManager.isReady()
+    } catch (_: Throwable) {
+        false
+    }
 
     @JavascriptInterface
-    fun ttsGetVoices(): String = ttsManager.getVoicesJson()
+    fun ttsGetVoices(): String = try {
+        ttsManager.getVoicesJson()
+    } catch (_: Throwable) {
+        "[]"
+    }
 
     @JavascriptInterface
-    fun ttsSpeak(utteranceId: String, text: String, langCode: String, rate: Float, voiceURI: String): Boolean {
-        return ttsManager.speak(utteranceId, text, langCode, rate, voiceURI)
+    fun ttsSpeak(utteranceId: String, text: String, langCode: String, rate: Float, voiceURI: String): Boolean = try {
+        ttsManager.speak(utteranceId, text, langCode, rate, voiceURI)
+    } catch (_: Throwable) {
+        false
     }
 
     @JavascriptInterface
     fun ttsStop() {
-        ttsManager.stop()
+        try {
+            ttsManager.stop()
+        } catch (_: Throwable) {
+        }
     }
 
     // ===== UI HELPERS =====
