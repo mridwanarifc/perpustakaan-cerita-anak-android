@@ -210,7 +210,6 @@ class AndroidBridge(
     }
 
     // ===== NATIVE TEXT-TO-SPEECH (AUDIOBOOK) =====
-// ===== NATIVE TEXT-TO-SPEECH (AUDIOBOOK) =====
     @JavascriptInterface
     fun ttsIsReady(): Boolean = try {
         ttsManager.isReady()

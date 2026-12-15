@@ -1,6 +1,9 @@
 package com.perpustakaan.ceritaanak
 
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -13,6 +16,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -21,6 +25,8 @@ import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
+import java.io.PrintWriter
+import java.io.StringWriter
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
@@ -33,6 +39,7 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        installCrashLogger()
         super.onCreate(savedInstanceState)
 
         storage = OfflineStorageManager(this)
@@ -102,7 +109,6 @@ class MainActivity : AppCompatActivity() {
                 if (url.startsWith("https://appassets.androidplatform.net/")) {
                     return false
                 }
-                // Izinkan iframe Google Drive Preview berjalan di dalam reader
                 if (url.contains("drive.google.com/file/d/") && url.contains("/preview")) {
                     return false
                 }
@@ -138,6 +144,43 @@ class MainActivity : AppCompatActivity() {
         })
 
         webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
+        checkPreviousCrashReport()
+    }
+
+    private fun installCrashLogger() {
+        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val sw = StringWriter()
+                throwable.printStackTrace(PrintWriter(sw))
+                val trace = sw.toString().take(4000)
+                getSharedPreferences("pca_crash", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("last_crash", "Thread: ${thread.name}\n$trace")
+                    .commit()
+            } catch (_: Throwable) {
+            }
+            defaultHandler?.uncaughtException(thread, throwable)
+        }
+    }
+
+    private fun checkPreviousCrashReport() {
+        try {
+            val prefs = getSharedPreferences("pca_crash", Context.MODE_PRIVATE)
+            val trace = prefs.getString("last_crash", null) ?: return
+            prefs.edit().remove("last_crash").apply()
+            AlertDialog.Builder(this)
+                .setTitle("Catatan Error Sebelumnya")
+                .setMessage(trace.take(900))
+                .setPositiveButton("Salin Error") { _, _ ->
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("Crash Log", trace))
+                    Toast.makeText(this, "Detail error disalin", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Tutup", null)
+                .show()
+        } catch (_: Throwable) {
+        }
     }
 
     fun applyStatusBarTheme(isDark: Boolean) {
